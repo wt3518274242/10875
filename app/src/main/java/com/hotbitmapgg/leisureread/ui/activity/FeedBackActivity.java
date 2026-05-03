@@ -9,6 +9,8 @@ import com.hotbitmapgg.leisureread.mvp.model.entity.FeedBackInfo;
 import com.hotbitmapgg.leisureread.utils.LogUtil;
 import com.hotbitmapgg.rxzhihu.R;
 
+import android.app.AlertDialog;
+import android.content.DialogInterface;
 import android.graphics.Color;
 import android.os.Bundle;
 import android.support.v7.widget.Toolbar;
@@ -49,6 +51,8 @@ public class FeedBackActivity extends BaseAppCompatActivity implements View.OnCl
   private static final int MIN_INPUT_LENGTH = 10;
 
   private boolean isSubmitting = false;
+
+  private String lastSubmitContent = "";
 
 
   @Override
@@ -160,6 +164,7 @@ public class FeedBackActivity extends BaseAppCompatActivity implements View.OnCl
 
   private void sendFeedBackText(String text) {
 
+    lastSubmitContent = text;
     setSubmittingState(true);
 
     FeedBackInfo mMessage = new FeedBackInfo();
@@ -172,16 +177,40 @@ public class FeedBackActivity extends BaseAppCompatActivity implements View.OnCl
         Toast.makeText(FeedBackActivity.this, "反馈提交成功，感谢您的宝贵意见！", Toast.LENGTH_SHORT)
             .show();
         mFeedBack.setText("");
+        lastSubmitContent = "";
       }
 
 
       @Override
       public void onFailure(int errorCode, String errorMsg) {
         setSubmittingState(false);
-        Toast.makeText(FeedBackActivity.this, "提交失败：" + errorMsg, Toast.LENGTH_SHORT).show();
         LogUtil.all(errorMsg);
+        showRetryDialog(errorMsg);
       }
     });
+  }
+
+
+  private void showRetryDialog(String errorMsg) {
+    AlertDialog.Builder builder = new AlertDialog.Builder(FeedBackActivity.this);
+    builder.setTitle("提交失败");
+    builder.setMessage("反馈提交失败：" + errorMsg + "\n\n是否重试？");
+    builder.setPositiveButton("重试", new DialogInterface.OnClickListener() {
+      @Override
+      public void onClick(DialogInterface dialog, int which) {
+        if (!TextUtils.isEmpty(lastSubmitContent)) {
+          sendFeedBackText(lastSubmitContent);
+        }
+      }
+    });
+    builder.setNegativeButton("取消", new DialogInterface.OnClickListener() {
+      @Override
+      public void onClick(DialogInterface dialog, int which) {
+        dialog.dismiss();
+      }
+    });
+    builder.setCancelable(false);
+    builder.show();
   }
 
 
