@@ -5,6 +5,7 @@ import com.hotbitmapgg.leisureread.app.AppConstant;
 import com.hotbitmapgg.leisureread.mvp.model.entity.DailyCommentInfo;
 import com.hotbitmapgg.leisureread.network.RetrofitHelper;
 import com.hotbitmapgg.leisureread.rx.Rxutils;
+import com.hotbitmapgg.leisureread.ui.activity.DailyCommentActivity;
 import com.hotbitmapgg.leisureread.ui.adapter.CommentAdapter;
 import com.hotbitmapgg.leisureread.ui.fragment.base.BaseFragment;
 import com.hotbitmapgg.leisureread.widget.EmptyView;
@@ -12,6 +13,7 @@ import com.hotbitmapgg.rxzhihu.R;
 import java.util.ArrayList;
 import java.util.List;
 
+import android.app.Activity;
 import android.os.Bundle;
 import android.support.v7.widget.LinearLayoutManager;
 import android.support.v7.widget.RecyclerView;
@@ -37,6 +39,8 @@ public class LongCommentFragment extends BaseFragment {
   private CommentAdapter mAdapter;
 
   private List<DailyCommentInfo.CommentsBean> mLongComments = new ArrayList<>();
+
+  private boolean isDataLoaded = false;
 
 
   public static LongCommentFragment newInstance(int id) {
@@ -77,14 +81,25 @@ public class LongCommentFragment extends BaseFragment {
 
   @Override
   public void initData() {
+    if (isDataLoaded && !mLongComments.isEmpty()) {
+      return;
+    }
+
     RetrofitHelper.builder().getDailyLongCommentById(id)
         .compose(bindToLifecycle())
         .compose(Rxutils.normalSchedulers())
         .subscribe(dailyComment -> {
-          mLongComments.addAll(dailyComment.getComments());
+          mLongComments.clear();
+          if (dailyComment.getComments() != null) {
+            mLongComments.addAll(dailyComment.getComments());
+          }
+          isDataLoaded = true;
           finishTask();
         }, throwable -> {
-          mEmptyView.setVisibility(View.VISIBLE);
+          isDataLoaded = false;
+          if (mLongComments.isEmpty()) {
+            mEmptyView.setVisibility(View.VISIBLE);
+          }
         });
   }
 
@@ -93,8 +108,21 @@ public class LongCommentFragment extends BaseFragment {
 
     if (mLongComments.isEmpty()) {
       mEmptyView.setVisibility(View.VISIBLE);
+    } else {
+      mEmptyView.setVisibility(View.GONE);
     }
     mAdapter.setDataSources(mLongComments);
     mAdapter.notifyDataSetChanged();
+
+    notifyCommentCountUpdate();
+  }
+
+
+  private void notifyCommentCountUpdate() {
+    Activity activity = getActivity();
+    if (activity instanceof DailyCommentActivity.OnCommentCountUpdateListener) {
+      ((DailyCommentActivity.OnCommentCountUpdateListener) activity)
+          .onLongCommentCountUpdate(mLongComments.size());
+    }
   }
 }

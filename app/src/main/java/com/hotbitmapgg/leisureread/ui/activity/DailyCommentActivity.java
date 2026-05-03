@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import android.app.Activity;
+import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
 import android.support.design.widget.TabLayout;
@@ -26,7 +27,8 @@ import android.support.v7.widget.Toolbar;
  *
  * @HotBitmapGG 日报评论界面
  */
-public class DailyCommentActivity extends BaseAppCompatActivity {
+public class DailyCommentActivity extends BaseAppCompatActivity
+    implements OnCommentCountUpdateListener {
 
   @Bind(R.id.sliding_tabs)
   TabLayout mSlidingTabLayout;
@@ -45,9 +47,15 @@ public class DailyCommentActivity extends BaseAppCompatActivity {
 
   private int shortCommentNum;
 
+  private int actualLongCommentCount = 0;
+
+  private int actualShortCommentCount = 0;
+
   private List<String> titles = new ArrayList<>();
 
   private List<Fragment> fragmentList = new ArrayList<>();
+
+  private CommentPagerAdapter mAdapter;
 
 
   @Override
@@ -66,6 +74,8 @@ public class DailyCommentActivity extends BaseAppCompatActivity {
       commentNum = intent.getIntExtra(AppConstant.EXTRA_COMMENT_NUM, 0);
       longCommentNum = intent.getIntExtra(AppConstant.EXTRA_LONG_COMMENT_NUM, 0);
       shortCommentNum = intent.getIntExtra(AppConstant.EXTRA_SHORT_COMMENT_NUM, 0);
+      actualLongCommentCount = longCommentNum;
+      actualShortCommentCount = shortCommentNum;
     }
 
     initViewPager();
@@ -74,14 +84,14 @@ public class DailyCommentActivity extends BaseAppCompatActivity {
 
   private void initViewPager() {
 
-    titles.add("长评论" + " (" + longCommentNum + ")");
-    titles.add("短评论" + " (" + shortCommentNum + ")");
+    titles.add("长评论" + " (" + actualLongCommentCount + ")");
+    titles.add("短评论" + " (" + actualShortCommentCount + ")");
     LongCommentFragment longCommentFragment = LongCommentFragment.newInstance(id);
     ShortCommentFragment shortCommentFragment = ShortCommentFragment.newInstance(id);
     fragmentList.add(longCommentFragment);
     fragmentList.add(shortCommentFragment);
 
-    CommentPagerAdapter mAdapter = new CommentPagerAdapter(getSupportFragmentManager(),
+    mAdapter = new CommentPagerAdapter(getSupportFragmentManager(),
         fragmentList, titles);
     mViewPager.setAdapter(mAdapter);
     mSlidingTabLayout.setupWithViewPager(mViewPager);
@@ -92,9 +102,44 @@ public class DailyCommentActivity extends BaseAppCompatActivity {
   public void initToolBar() {
 
     mToolbar.setTitleTextColor(getResources().getColor(R.color.black_90));
-    mToolbar.setTitle(commentNum + "条点评");
+    updateToolbarTitle();
     mToolbar.setNavigationIcon(R.drawable.ic_action_back);
     mToolbar.setNavigationOnClickListener(view -> onBackPressed());
+  }
+
+
+  private void updateToolbarTitle() {
+    int total = actualLongCommentCount + actualShortCommentCount;
+    mToolbar.setTitle(total + "条点评");
+  }
+
+
+  @Override
+  public void onLongCommentCountUpdate(int count) {
+    actualLongCommentCount = count;
+    updateTabTitle(0, "长评论" + " (" + count + ")");
+    updateToolbarTitle();
+  }
+
+
+  @Override
+  public void onShortCommentCountUpdate(int count) {
+    actualShortCommentCount = count;
+    updateTabTitle(1, "短评论" + " (" + count + ")");
+    updateToolbarTitle();
+  }
+
+
+  private void updateTabTitle(int position, String title) {
+    if (position >= 0 && position < titles.size()) {
+      titles.set(position, title);
+      if (mAdapter != null) {
+        TabLayout.Tab tab = mSlidingTabLayout.getTabAt(position);
+        if (tab != null) {
+          tab.setText(title);
+        }
+      }
+    }
   }
 
 
@@ -107,6 +152,13 @@ public class DailyCommentActivity extends BaseAppCompatActivity {
     mIntent.putExtra(AppConstant.EXTRA_LONG_COMMENT_NUM, longCommentNum);
     mIntent.putExtra(AppConstant.EXTRA_SHORT_COMMENT_NUM, shortCommentNum);
     activity.startActivity(mIntent);
+  }
+
+
+  public interface OnCommentCountUpdateListener {
+    void onLongCommentCountUpdate(int count);
+
+    void onShortCommentCountUpdate(int count);
   }
 
 
