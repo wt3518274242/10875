@@ -8,6 +8,7 @@ import com.hotbitmapgg.leisureread.network.RetrofitHelper;
 import com.hotbitmapgg.leisureread.rx.Rxutils;
 import com.hotbitmapgg.leisureread.ui.activity.base.BaseAppCompatActivity;
 import com.hotbitmapgg.leisureread.ui.adapter.SectionsDetailsAdapter;
+import com.hotbitmapgg.leisureread.widget.EmptyView;
 import com.hotbitmapgg.leisureread.widget.recycler.listeners.AutoLoadOnScrollListener;
 import com.hotbitmapgg.rxzhihu.R;
 import java.util.ArrayList;
@@ -21,6 +22,8 @@ import android.support.v4.widget.SwipeRefreshLayout;
 import android.support.v7.widget.LinearLayoutManager;
 import android.support.v7.widget.RecyclerView;
 import android.support.v7.widget.Toolbar;
+import android.view.View;
+import android.widget.Toast;
 
 /**
  * Created by hcc on 2016/12/28 13:35
@@ -40,11 +43,16 @@ public class SectionsDetailsActivity extends BaseAppCompatActivity {
   @Bind(R.id.recycler_view)
   RecyclerView mRecyclerView;
 
+  @Bind(R.id.empty_view)
+  EmptyView mEmptyView;
+
   private int id;
 
   private long timetemp;
 
   private SectionsDetailsAdapter mAdapter;
+
+  private AutoLoadOnScrollListener mAutoLoadOnScrollListener;
 
   private List<SectionsDetailsInfo.StoriesBean> sectionsDetailsInfos = new ArrayList<>();
 
@@ -86,14 +94,15 @@ public class SectionsDetailsActivity extends BaseAppCompatActivity {
     mRecyclerView.setLayoutManager(mLinearLayoutManager);
     mAdapter = new SectionsDetailsAdapter(mRecyclerView);
     mRecyclerView.setAdapter(mAdapter);
-    mRecyclerView.addOnScrollListener(new AutoLoadOnScrollListener(mLinearLayoutManager) {
+    mAutoLoadOnScrollListener = new AutoLoadOnScrollListener(mLinearLayoutManager) {
 
       @Override
       public void onLoadMore(int currentPage) {
 
         loadMore(timetemp);
       }
-    });
+    };
+    mRecyclerView.addOnScrollListener(mAutoLoadOnScrollListener);
 
     mAdapter.setOnItemClickListener(
         (position, holder) -> DailyDetailsActivity.lanuch(SectionsDetailsActivity.this,
@@ -116,9 +125,17 @@ public class SectionsDetailsActivity extends BaseAppCompatActivity {
             sectionsDetailsInfos.clear();
             sectionsDetailsInfos.addAll(stories);
             finishTask();
+          } else {
+            mSwipeRefreshLayout.setRefreshing(false);
+            showEmptyView(true);
           }
         }, throwable -> {
           mSwipeRefreshLayout.setRefreshing(false);
+          if (sectionsDetailsInfos.isEmpty()) {
+            showEmptyView(true);
+          }
+          Toast.makeText(SectionsDetailsActivity.this, "加载失败：" + throwable.getMessage(),
+              Toast.LENGTH_SHORT).show();
         });
   }
 
@@ -126,6 +143,7 @@ public class SectionsDetailsActivity extends BaseAppCompatActivity {
   private void finishTask() {
 
     mSwipeRefreshLayout.setRefreshing(false);
+    showEmptyView(sectionsDetailsInfos.isEmpty());
     mAdapter.setDataSources(sectionsDetailsInfos);
     mAdapter.notifyDataSetChanged();
   }
@@ -135,17 +153,36 @@ public class SectionsDetailsActivity extends BaseAppCompatActivity {
 
     RetrofitHelper.getLastZhiHuApi().getBeforeSectionsDetails(id, timestamp)
         .compose(bindToLifecycle())
+        .delay(1000, TimeUnit.MILLISECONDS)
         .compose(Rxutils.normalSchedulers())
         .subscribe(sectionsDetails -> {
 
+          mAutoLoadOnScrollListener.setLoading(false);
           List<SectionsDetailsInfo.StoriesBean> stories = sectionsDetails.getStories();
           if (stories != null && stories.size() > 0) {
+            timetemp = sectionsDetails.getTimestamp();
             Stream.of(stories)
-                .forEach(storiesBean -> mAdapter.addData(storiesBean));
+                .forEach(storiesBean -> {
+                  sectionsDetailsInfos.add(storiesBean);
+                  mAdapter.addData(storiesBean);
+                });
           }
         }, throwable -> {
 
+          mAutoLoadOnScrollListener.setLoading(false);
+          Toast.makeText(SectionsDetailsActivity.this, "加载更多失败：" + throwable.getMessage(),
+              Toast.LENGTH_SHORT).show();
         });
+  }
+
+
+  private void showEmptyView(boolean show) {
+    if (mEmptyView != null) {
+      mEmptyView.setVisibility(show ? View.VISIBLE : View.GONE);
+    }
+    if (mRecyclerView != null) {
+      mRecyclerView.setVisibility(show ? View.GONE : View.VISIBLE);
+    }
   }
 
 

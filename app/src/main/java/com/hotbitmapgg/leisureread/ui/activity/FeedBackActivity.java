@@ -9,6 +9,7 @@ import com.hotbitmapgg.leisureread.mvp.model.entity.FeedBackInfo;
 import com.hotbitmapgg.leisureread.utils.LogUtil;
 import com.hotbitmapgg.rxzhihu.R;
 
+import android.graphics.Color;
 import android.os.Bundle;
 import android.support.v7.widget.Toolbar;
 import android.text.Editable;
@@ -17,6 +18,7 @@ import android.text.TextWatcher;
 import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -41,6 +43,13 @@ public class FeedBackActivity extends BaseAppCompatActivity implements View.OnCl
   @Bind(R.id.btn_submit)
   Button mSubmit;
 
+  @Bind(R.id.progress_bar)
+  ProgressBar mProgressBar;
+
+  private static final int MIN_INPUT_LENGTH = 10;
+
+  private boolean isSubmitting = false;
+
 
   @Override
   public int getLayoutId() {
@@ -56,28 +65,50 @@ public class FeedBackActivity extends BaseAppCompatActivity implements View.OnCl
     Bmob.initialize(this, LeisureReadApp.BMBO_KEY);
 
     mSubmit.setOnClickListener(this);
+    mSubmit.setEnabled(false);
+    mSubmit.setAlpha(0.5f);
     mFeedBack.addTextChangedListener(new TextWatcher() {
 
       @Override
       public void onTextChanged(CharSequence s, int start, int before, int count) {
 
-        mTip.setText(String.valueOf(160 - s.length()));
+        int remaining = 160 - s.length();
+        mTip.setText(String.valueOf(remaining));
+
+        if (remaining < 0) {
+          mTip.setTextColor(Color.RED);
+        } else if (remaining < 20) {
+          mTip.setTextColor(getResources().getColor(R.color.black_90));
+        } else {
+          mTip.setTextColor(Color.parseColor("#888888"));
+        }
+
+        validateInput(s.toString());
       }
 
 
       @Override
       public void beforeTextChanged(CharSequence s, int start, int count, int after) {
-        // TODO Auto-generated method stub
 
       }
 
 
       @Override
       public void afterTextChanged(Editable s) {
-        // TODO Auto-generated method stub
 
       }
     });
+  }
+
+
+  private void validateInput(String input) {
+    String trimmedInput = input.trim();
+    boolean isValid = !TextUtils.isEmpty(trimmedInput)
+        && trimmedInput.length() >= MIN_INPUT_LENGTH
+        && trimmedInput.length() <= 160;
+
+    mSubmit.setEnabled(isValid);
+    mSubmit.setAlpha(isValid ? 1.0f : 0.5f);
   }
 
 
@@ -94,10 +125,10 @@ public class FeedBackActivity extends BaseAppCompatActivity implements View.OnCl
   @Override
   public void onClick(View v) {
 
-    if (v.getId() == R.id.btn_submit) {
+    if (v.getId() == R.id.btn_submit && !isSubmitting) {
       String text = mFeedBack.getText().toString().trim();
-      if (TextUtils.isEmpty(text)) {
-        Toast.makeText(FeedBackActivity.this, "输入的内容不能为空", Toast.LENGTH_SHORT).show();
+
+      if (!validateInputBeforeSubmit(text)) {
         return;
       }
 
@@ -106,7 +137,30 @@ public class FeedBackActivity extends BaseAppCompatActivity implements View.OnCl
   }
 
 
+  private boolean validateInputBeforeSubmit(String text) {
+    if (TextUtils.isEmpty(text)) {
+      Toast.makeText(FeedBackActivity.this, "输入的内容不能为空", Toast.LENGTH_SHORT).show();
+      return false;
+    }
+
+    if (text.length() < MIN_INPUT_LENGTH) {
+      Toast.makeText(FeedBackActivity.this,
+          "输入的内容不能少于" + MIN_INPUT_LENGTH + "个字", Toast.LENGTH_SHORT).show();
+      return false;
+    }
+
+    if (text.length() > 160) {
+      Toast.makeText(FeedBackActivity.this, "输入的内容不能超过160个字", Toast.LENGTH_SHORT).show();
+      return false;
+    }
+
+    return true;
+  }
+
+
   private void sendFeedBackText(String text) {
+
+    setSubmittingState(true);
 
     FeedBackInfo mMessage = new FeedBackInfo();
     mMessage.setContent(text);
@@ -114,18 +168,28 @@ public class FeedBackActivity extends BaseAppCompatActivity implements View.OnCl
 
       @Override
       public void onSuccess() {
-        // TODO Auto-generated method stub
-        Toast.makeText(FeedBackActivity.this, "提交成功", Toast.LENGTH_SHORT).show();
+        setSubmittingState(false);
+        Toast.makeText(FeedBackActivity.this, "反馈提交成功，感谢您的宝贵意见！", Toast.LENGTH_SHORT)
+            .show();
         mFeedBack.setText("");
       }
 
 
       @Override
       public void onFailure(int errorCode, String errorMsg) {
-        // TODO Auto-generated method stub
-        Toast.makeText(FeedBackActivity.this, "提交失败", Toast.LENGTH_SHORT).show();
+        setSubmittingState(false);
+        Toast.makeText(FeedBackActivity.this, "提交失败：" + errorMsg, Toast.LENGTH_SHORT).show();
         LogUtil.all(errorMsg);
       }
     });
+  }
+
+
+  private void setSubmittingState(boolean submitting) {
+    isSubmitting = submitting;
+    mSubmit.setEnabled(!submitting);
+    mSubmit.setAlpha(submitting ? 0.5f : 1.0f);
+    mProgressBar.setVisibility(submitting ? View.VISIBLE : View.GONE);
+    mFeedBack.setEnabled(!submitting);
   }
 }

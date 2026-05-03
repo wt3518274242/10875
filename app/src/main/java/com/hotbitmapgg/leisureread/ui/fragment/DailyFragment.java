@@ -7,6 +7,7 @@ import com.hotbitmapgg.leisureread.rx.Rxutils;
 import com.hotbitmapgg.leisureread.ui.adapter.DailyListAdapter;
 import com.hotbitmapgg.leisureread.ui.fragment.base.BaseFragment;
 import com.hotbitmapgg.leisureread.utils.LogUtil;
+import com.hotbitmapgg.leisureread.widget.EmptyView;
 import com.hotbitmapgg.leisureread.widget.banner.BannerEntity;
 import com.hotbitmapgg.leisureread.widget.banner.BannerView;
 import com.hotbitmapgg.leisureread.widget.recycler.helper.HeaderViewRecyclerAdapter;
@@ -24,6 +25,7 @@ import android.support.v7.widget.LinearLayoutManager;
 import android.support.v7.widget.RecyclerView;
 import android.view.LayoutInflater;
 import android.view.View;
+import android.widget.Toast;
 
 /**
  * Created by hcc on 2016/12/28 13:35
@@ -39,6 +41,9 @@ public class DailyFragment extends BaseFragment {
 
   @Bind(R.id.swipe_refresh)
   SwipeRefreshLayout mSwipeRefreshLayout;
+
+  @Bind(R.id.empty_view)
+  EmptyView mEmptyView;
 
   private List<DailyInfo.StoriesBean> stories = new ArrayList<>();
 
@@ -135,18 +140,24 @@ public class DailyFragment extends BaseFragment {
         .subscribe(dailyListBean -> {
 
           LogUtil.all(dailyListBean.getStories().get(0).getTitle());
-          //mAdapter.updateData(dailyListBean.getStories());
           currentTime = dailyListBean.getDate();
           if (dailyListBean.getStories().size() < 8) {
             loadMoreDaily(DailyFragment.this.currentTime);
           }
 
           top_stories = dailyListBean.getTop_stories();
+          stories.clear();
           stories.addAll(dailyListBean.getStories());
           finishTask();
         }, throwable -> {
 
           LogUtil.all("加载失败" + throwable.getMessage());
+          mSwipeRefreshLayout.setRefreshing(false);
+          if (stories.isEmpty()) {
+            showEmptyView(true);
+          }
+          Toast.makeText(getActivity(), "加载失败：" + throwable.getMessage(), Toast.LENGTH_SHORT)
+              .show();
         });
   }
 
@@ -161,11 +172,21 @@ public class DailyFragment extends BaseFragment {
 
     mSwipeRefreshLayout.setRefreshing(false);
 
-    Observable.from(top_stories)
-        .forEach(topDailys -> banners.add(new BannerEntity(topDailys.getId(),
-            topDailys.getTitle(), topDailys.getImage())));
+    if (stories.isEmpty() && (top_stories == null || top_stories.isEmpty())) {
+      showEmptyView(true);
+      return;
+    }
 
-    mBannerView.delayTime(5).build(banners);
+    showEmptyView(false);
+
+    if (top_stories != null && !top_stories.isEmpty()) {
+      Observable.from(top_stories)
+          .forEach(topDailys -> banners.add(new BannerEntity(topDailys.getId(),
+              topDailys.getTitle(), topDailys.getImage())));
+
+      mBannerView.delayTime(5).build(banners);
+    }
+
     mRecyclerView.setAdapter(mHeaderViewRecyclerAdapter);
     mAdapter.notifyDataSetChanged();
   }
@@ -180,13 +201,28 @@ public class DailyFragment extends BaseFragment {
         .subscribe(dailyListBean -> {
 
           mAutoLoadOnScrollListener.setLoading(false);
-          mAdapter.addData(dailyListBean.getStories());
-          DailyFragment.this.currentTime = dailyListBean.getDate();
+          List<DailyInfo.StoriesBean> newStories = dailyListBean.getStories();
+          if (newStories != null && !newStories.isEmpty()) {
+            mAdapter.addData(newStories);
+            DailyFragment.this.currentTime = dailyListBean.getDate();
+          }
         }, throwable -> {
 
           mAutoLoadOnScrollListener.setLoading(false);
           LogUtil.all("加载更多数据失败");
+          Toast.makeText(getActivity(), "加载更多失败：" + throwable.getMessage(), Toast.LENGTH_SHORT)
+              .show();
         });
+  }
+
+
+  private void showEmptyView(boolean show) {
+    if (mEmptyView != null) {
+      mEmptyView.setVisibility(show ? View.VISIBLE : View.GONE);
+    }
+    if (mRecyclerView != null) {
+      mRecyclerView.setVisibility(show ? View.GONE : View.VISIBLE);
+    }
   }
 
 
